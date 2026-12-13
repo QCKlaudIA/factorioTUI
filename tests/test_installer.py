@@ -230,3 +230,34 @@ def test_auto_update_timer(settings, monkeypatch):
     assert config.load_settings().auto_update is True
     installer.install_auto_update_timer(settings, False)
     assert not timer.exists() and config.load_settings().auto_update is False
+
+
+def test_build_falls_back_to_debian_when_alpine_cannot_run_factorio(settings, monkeypatch):
+    bases = []
+
+    def fake_build(name, rel, base="alpine", force=False):
+        bases.append(base)
+        if base == "alpine":
+            raise system.CommandError("podman build failed (127):\n+ factorio --version\n"
+                                      "Error relocating /opt/factorio/bin/x64/factorio: x: symbol not found\n"
+                                      "while running runtime: exit status 127")
+        yield "built on debian"
+
+    monkeypatch.setattr(podman, "build_image", fake_build)
+    monkeypatch.setattr(config, "save_settings", lambda s: None)
+    settings.base_image = "alpine"
+    out = list(installer._build(settings, type("R", (), {"version": "2.1.25"})()))
+    assert bases == ["alpine", "debian"] and settings.base_image == "debian"
+    assert any("Debian" in line for line in out)
+
+
+def test_build_does_not_fall_back_on_network_errors(settings, monkeypatch):
+    def fake_build(name, rel, base="alpine", force=False):
+        raise system.CommandError("setup network: netavark: create bridge")
+        yield
+
+    monkeypatch.setattr(podman, "build_image", fake_build)
+    settings.base_image = "alpine"
+    with pytest.raises(system.CommandError):
+        list(installer._build(settings, object()))
+    assert settings.base_image == "alpine"

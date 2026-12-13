@@ -146,6 +146,21 @@ def prepare_data_dir(settings: Settings, puid: int, pgid: int) -> None:
     os.chmod(settings.backup_dir, 0o700)             # root only: the game process can't touch backups
 
 
+def _build(settings: Settings, rel, force: bool = False) -> Iterator[str]:
+    """Build the image; if Alpine cannot run Factorio (gcompat lacks glibc
+    symbols), rebuild on Debian and remember that choice in the settings."""
+    try:
+        yield from podman.build_image(settings.image_name, rel, settings.base_image, force=force)
+    except system.CommandError as exc:
+        if settings.base_image != "alpine" or "factorio --version" not in str(exc) \
+                or ("Error relocating" not in str(exc) and "exit status 127" not in str(exc)):
+            raise
+        yield "Factorio does not run on Alpine (gcompat); switching to the Debian base image"
+        settings.base_image = "debian"
+        yield from podman.build_image(settings.image_name, rel, "debian", force=force)
+        config.save_settings(settings)
+
+
 def install(settings: Settings, user: InvokingUser) -> Iterator[str]:
     """Full first-time install; yields progress lines for the TUI (re-runnable)."""
     with system.operation_lock(user.name, "install"):
@@ -164,7 +179,7 @@ def install(settings: Settings, user: InvokingUser) -> Iterator[str]:
         yield "Looking up the factorio version on factorio.com"
         rel = release.resolve(settings.release_channel, settings.pinned_version)
         yield f"Selected factorio {rel.version} ({rel.channel})" + (f", sha256 {rel.sha256[:12]}..." if rel.sha256 else "")
-        yield from podman.build_image(settings.image_name, rel, settings.base_image)
+        yield from _build(settings, rel)
         settings.installed_version = rel.version
         config.save_settings(settings)
         yield "Writing systemd unit"
@@ -189,7 +204,7 @@ def update(settings: Settings, user: InvokingUser, force_rebuild: bool = False,
             return
         if release.is_downgrade(rel.version, old):
             yield f"WARNING: {rel.version} is older than {old}; saves written by {old} may not load"
-        yield from podman.build_image(settings.image_name, rel, settings.base_image, force=force_rebuild)
+        yield from _build(settings, rel, force=force_rebuild)
 
         running = service.is_active(settings)
         if running:
