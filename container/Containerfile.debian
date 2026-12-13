@@ -1,0 +1,55 @@
+# Factorio headless server image - Debian fallback variant (glibc native).
+#
+# Built by factoriotui/podman.py:
+#   podman build --build-arg FACTORIO_VERSION=2.1.25 \
+#                --tag localhost/factoriotui/factorio:2.1.25 container/
+#
+# The game is downloaded straight from factorio.com at build time and checked
+# against the official SHA-256 list. No third-party image layers except the
+# Debian base.
+
+FROM docker.io/library/debian:stable-slim
+
+# PLAN: version is always passed in by podman.build_image (resolved from
+#       https://factorio.com/api/latest-releases, channel "stable" = Steam default)
+ARG FACTORIO_VERSION
+# PLAN: "linux64" or "linux-arm64" (release.host_arch picks it from `uname -m`);
+#       ARCHIVE_ARCH is the matching part of the file name in sha256sums
+ARG FACTORIO_ARCH=linux64
+ARG ARCHIVE_ARCH=linux
+
+# PLAN: runtime deps only: ca-certificates + curl + xz for the download step,
+#       then purge curl/xz in the same layer to keep the image small.
+#       tini as PID 1 so SIGTERM reaches factorio (which then saves the map).
+RUN set -eux; \
+    test -n "$FACTORIO_VERSION"; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates curl xz-utils tini; \
+    archive="factorio-headless_${ARCHIVE_ARCH}_${FACTORIO_VERSION}.tar.xz"; \
+    curl -fsSL -o "/tmp/${archive}" \
+        "https://factorio.com/get-download/${FACTORIO_VERSION}/headless/${FACTORIO_ARCH}"; \
+    curl -fsSL https://factorio.com/download/sha256sums/ \
+        | grep "  ${archive}\$" > /tmp/SHA256SUMS; \
+    test -s /tmp/SHA256SUMS; \
+    (cd /tmp && sha256sum -c SHA256SUMS); \
+    tar -xJf "/tmp/${archive}" -C /opt; \
+    rm -f "/tmp/${archive}" /tmp/SHA256SUMS; \
+    apt-get purge -y curl xz-utils; apt-get autoremove -y; \
+    rm -rf /var/lib/apt/lists/*
+
+# PLAN: game files are read-only data; all writable state goes to /factorio
+#       (host /opt/factorio). config.ini tells factorio where write-data is.
+COPY config.ini /opt/factorio/config/config.ini
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+
+# Labels let the TUI read the version without starting a container
+LABEL org.factoriotui.factorio-version="${FACTORIO_VERSION}" \
+      org.factoriotui.managed="true"
+
+VOLUME /factorio
+EXPOSE 34197/udp 27015/tcp
+
+# PLAN: no USER here: the quadlet sets User=<uid>:<gid> of the host
+#       `factorio` account, so files in /opt/factorio get the right owner
+#       without any chown at runtime.
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
