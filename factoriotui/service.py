@@ -55,6 +55,10 @@ class ServiceStatus:
         return self.active_state == "active"
 
 
+START_LIMIT_INTERVAL = 300      # seconds
+START_LIMIT_BURST = 5           # starts allowed inside that window
+
+
 def quadlet_path(settings: Settings) -> Path:
     """Path of the .container file for this service."""
     return config.QUADLET_DIR / f"{settings.service_name}.container"
@@ -89,6 +93,9 @@ def render_quadlet(settings: Settings, puid: int, pgid: int) -> str:
         "Description=Factorio server (managed by factoriotui)",
         "After=network-online.target",
         "Wants=network-online.target",
+        # give up after 5 crashes in 5 minutes instead of restarting forever
+        f"StartLimitIntervalSec={START_LIMIT_INTERVAL}",
+        f"StartLimitBurst={START_LIMIT_BURST}",
         "",
         "[Container]",
         f"ContainerName={settings.service_name}",
@@ -182,6 +189,8 @@ def daemon_reload() -> None:
 
 def start(settings: Settings) -> None:
     """Start the service (first start can take a while: map generation)."""
+    # clears a "start limit hit" state left by a crash loop, otherwise start is refused
+    system.call(["systemctl", "reset-failed", settings.unit_name], timeout=30)
     res = system.run(["systemctl", "start", settings.unit_name], check=False, timeout=330)
     if res.returncode != 0:
         tail = "\n".join(journal(settings, lines=15))
@@ -256,14 +265,16 @@ def crash_events(settings: Settings, limit: int = 8, scan: int = 800) -> list[st
         ts, tag, msg = parts[0], parts[2], parts[3]
         if tag.startswith("systemd["):
             m = _EXIT_RE.search(msg)
-            if m:
+            if "Start request repeated too quickly" in msg:
+                events.append({"ts": ts[:19], "gave_up": True})
+            elif m:
                 detail = next((ln for ln in reversed(recent) if any(w in ln.lower() for w in _ERROR_WORDS)),
                               recent[-1] if recent else "")
                 events.append({"ts": ts[:19], "code": m.group(1), "status": m.group(2), "detail": detail})
                 recent = []
             elif events:
                 r, n = _RESULT_RE.search(msg), _RESTART_RE.search(msg)
-                if r:
+                if r and r.group(1) != "start-limit-hit" and not events[-1].get("gave_up"):
                     events[-1]["result"] = r.group(1)
                 if n:
                     events[-1]["n"] = n.group(1)
@@ -271,6 +282,10 @@ def crash_events(settings: Settings, limit: int = 8, scan: int = 800) -> list[st
             recent = (recent + [msg.strip()])[-30:]
     out = []
     for e in events[-limit:]:
+        if e.get("gave_up"):
+            out.append(f"{e['ts']} too many crashes ({START_LIMIT_BURST} in {START_LIMIT_INTERVAL // 60} min): "
+                       "automatic restarts stopped. Fix the cause, then press Start")
+            continue
         how = (f"exit status {e['status']}" if e["code"] == "exited" else f"{e['code']} ({e['status']})")
         text = f"{e['ts']} server crashed: {how}"
         if e.get("result"):

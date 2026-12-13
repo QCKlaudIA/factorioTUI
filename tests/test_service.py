@@ -152,3 +152,32 @@ def test_crash_events_report_reason_and_counter(settings, monkeypatch):
 def test_crash_events_empty_journal(settings, monkeypatch):
     monkeypatch.setattr(service, "journal", lambda s, n=200, since=None: [])
     assert service.crash_events(settings) == []
+
+
+def test_unit_has_start_limit(settings):
+    text = service.render_quadlet(settings, 990, 990)
+    unit = text.split("[Container]")[0]
+    assert "StartLimitIntervalSec=300" in unit and "StartLimitBurst=5" in unit
+
+
+def test_start_resets_failed_state_first(settings, monkeypatch):
+    seen = []
+    monkeypatch.setattr(service.system, "call", lambda cmd, timeout=None: seen.append(cmd) or 0)
+    monkeypatch.setattr(service.system, "run",
+                        lambda cmd, check=True, timeout=None, input_text=None: seen.append(cmd) or CommandResult(0, "", ""))
+    service.start(settings)
+    assert seen[0] == ["systemctl", "reset-failed", "factorio.service"]
+    assert seen[1] == ["systemctl", "start", "factorio.service"]
+
+
+def test_crash_events_report_giving_up(settings, monkeypatch):
+    lines = [
+        "2026-12-13T02:30:01+0100 h systemd[1]: factorio.service: Main process exited, code=exited, status=1/FAILURE",
+        "2026-12-13T02:30:01+0100 h systemd[1]: factorio.service: Failed with result 'exit-code'.",
+        "2026-12-13T02:31:00+0100 h systemd[1]: factorio.service: Start request repeated too quickly.",
+        "2026-12-13T02:31:00+0100 h systemd[1]: factorio.service: Failed with result 'start-limit-hit'.",
+    ]
+    monkeypatch.setattr(service, "journal", lambda s, n=200, since=None: lines)
+    out = service.crash_events(settings)
+    assert len(out) == 2 and "automatic restarts stopped" in out[1]
+    assert "exit-code" in out[0]
