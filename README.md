@@ -163,8 +163,6 @@ sudo ./scripts/uninstall.sh --purge  # removes those too
 
 ## Not verified yet
 
-Written and tested without a real Podman / systemd host, so check these on your first run:
-that Factorio starts on Alpine (`base_image = debian` in Settings is the fallback),
 the aarch64 download, which mod `factorio_version` values a 2.1 server accepts,
 and that a DLC missing from `mod-list.json` counts as enabled.
 
