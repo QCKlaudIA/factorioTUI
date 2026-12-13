@@ -61,7 +61,13 @@ async def open_mods(app, pilot):
 
 
 async def finish_dialog(app, pilot):
-    assert await until(lambda: isinstance(app.screen, ProgressLogDialog))
+    """Wait for the operation just started. Quiet operations end with a toast and no dialog;
+    failures (and long operations) open the log dialog, which is closed here."""
+    await pilot.pause()
+    assert await until(lambda: not any(w.is_running for w in app.workers))
+    await pilot.pause()
+    if not isinstance(app.screen, ProgressLogDialog):
+        return True
     dialog = app.screen
     assert await until(lambda: dialog.finished)
     ok = dialog.ok
@@ -95,6 +101,11 @@ def test_toggle_mod_and_dlc(settings, user):
             await pilot.click("#toggle")
             assert await finish_dialog(app, pilot)
             assert mods.read_mod_list(settings)["a"] is False
+            app.clear_notifications()                                             # a toast may cover the button
+            await pilot.pause()
+            assert await until(lambda: not any(w.is_running for w in app.workers))   # table refresh after the toggle
+            await asyncio.sleep(0.5)                                              # let that refresh repaint the table
+            await pilot.pause()
             app.screen.query_one("#table", DataTable).move_cursor(row=2)          # quality (space-age on)
             await pilot.click("#toggle")
             assert await until(lambda: isinstance(app.screen, ProgressLogDialog))

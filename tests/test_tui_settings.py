@@ -48,7 +48,13 @@ async def open_settings(app, pilot):
 
 
 async def finish_dialog(app, pilot):
-    assert await until(lambda: isinstance(app.screen, ProgressLogDialog))
+    """Wait for the operation just started. Quiet operations end with a toast and no dialog;
+    failures (and long operations) open the log dialog, which is closed here."""
+    await pilot.pause()
+    assert await until(lambda: not any(w.is_running for w in app.workers))
+    await pilot.pause()
+    if not isinstance(app.screen, ProgressLogDialog):
+        return True
     dialog = app.screen
     assert await until(lambda: dialog.finished)
     ok = dialog.ok

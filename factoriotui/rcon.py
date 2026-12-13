@@ -138,4 +138,15 @@ def save_now(settings: Settings) -> None:
 
 
 def announce(settings: Settings, message: str) -> None:
-    send(settings, f"/say {message}")
+    """Broadcast to everybody in the game chat.
+
+    Factorio has no /say; a console or RCON line without a leading slash is
+    sent to all players as a chat message. A message that starts with "/"
+    would run as a command instead, so it is prefixed.
+    """
+    message = " ".join(message.split())
+    if not message:
+        raise ValueError("empty message")
+    if message.startswith("/"):
+        message = "> " + message
+    send(settings, message)

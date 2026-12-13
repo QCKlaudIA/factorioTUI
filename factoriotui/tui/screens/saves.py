@@ -154,7 +154,7 @@ class SavesScreen(Screen):
             yield f"Start mode: {'fixed save ' + name if name else 'newest save'}"
             if restart_needed:
                 yield "The unit changed: restart the server to apply it (Dashboard > Restart)."
-        app.run_operation("Set active save", op)
+        app.run_operation("Set active save", op, quiet=True)
 
     @on(Button.Pressed, "#newmap")
     def _new_map(self) -> None:
@@ -185,7 +185,7 @@ class SavesScreen(Screen):
 
     @on(Button.Pressed, "#backup")
     def _backup(self) -> None:
-        self.app.run_operation("Backup saves", ops.backup_saves, self.app.settings, self.app.user)
+        self.app.run_operation("Backup saves", ops.backup_saves, self.app.settings, self.app.user, quiet=True)
 
     @on(Button.Pressed, "#delete")
     def _delete(self) -> None:
@@ -199,4 +199,4 @@ class SavesScreen(Screen):
             yield f"Deleted {name}; a backup is kept as {backup.name}"
 
         app.push_screen(ConfirmDialog(f"Delete the save '{name}'?\n(a backup copy is kept)"),
-                        lambda yes: app.run_operation("Delete save", op) if yes else None)
+                        lambda yes: app.run_operation("Delete save", op, quiet=True) if yes else None)

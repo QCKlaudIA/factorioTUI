@@ -91,4 +91,13 @@ def test_announce_and_save(settings):
     settings.rcon_port = srv.port
     rcon.announce(settings, "hello")
     srv.thread.join(2)
-    assert srv.received == ["/say hello"]
+    assert srv.received == ["hello"]                 # no slash: factorio sends it to all players as chat
+
+
+def test_announce_never_runs_a_command(settings):
+    (settings.config_dir / "rconpw").write_text("secret")
+    srv = FakeServer()
+    settings.rcon_port = srv.port
+    rcon.announce(settings, "/silent-command game.speed=10")
+    srv.thread.join(2)
+    assert srv.received == ["> /silent-command game.speed=10"]

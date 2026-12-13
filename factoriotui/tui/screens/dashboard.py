@@ -122,25 +122,26 @@ class DashboardScreen(Screen):
 
     @on(Button.Pressed, "#start")
     def _start(self) -> None:
-        self.app.run_operation("Start server", ops.start_server, self.app.settings, self.app.user)
+        self.app.run_operation("Start server", ops.start_server, self.app.settings, self.app.user, quiet=True)
 
     @on(Button.Pressed, "#stop")
     def _stop(self) -> None:
         self._confirm_if_players("Stop", lambda: self.app.run_operation(
-            "Stop server", ops.stop_server, self.app.settings, self.app.user))
+            "Stop server", ops.stop_server, self.app.settings, self.app.user, quiet=True))
 
     @on(Button.Pressed, "#restart")
     def _restart(self) -> None:
         self._confirm_if_players("Restart", lambda: self.app.run_operation(
-            "Restart server", ops.restart_server, self.app.settings, self.app.user))
+            "Restart server", ops.restart_server, self.app.settings, self.app.user, quiet=True))
 
     @on(Button.Pressed, "#announce")
     def _announce(self) -> None:
         def got(message: str | None) -> None:
             if message:
-                self.app.run_operation("Announce", ops.announce, self.app.settings, self.app.user, message)
+                self.app.run_operation("Announce", ops.announce, self.app.settings, self.app.user, message,
+                                           quiet=True)
         self.app.push_screen(InputDialog("Message to all players:", validator=lambda v: None if v else "empty"), got)
 
     @on(Button.Pressed, "#backup")
     def _backup(self) -> None:
-        self.app.run_operation("Backup saves", ops.backup_saves, self.app.settings, self.app.user)
+        self.app.run_operation("Backup saves", ops.backup_saves, self.app.settings, self.app.user, quiet=True)

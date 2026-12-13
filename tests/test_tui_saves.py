@@ -157,10 +157,8 @@ def test_delete_flow(settings, user):
             assert await until(lambda: isinstance(app.screen, ConfirmDialog))
             await pilot.pause()
             await pilot.click("#yes")
-            assert await until(lambda: isinstance(app.screen, ProgressLogDialog))
-            dialog = app.screen
-            assert await until(lambda: dialog.finished)
-            assert dialog.ok is True
+            assert await until(lambda: not (settings.saves_dir / "doomed.zip").exists())      # quiet: toast, no dialog
+            assert not isinstance(app.screen, ProgressLogDialog)
             assert not (settings.saves_dir / "doomed.zip").exists()
             assert len(list(settings.backup_dir.glob("doomed-*.zip"))) == 1
 
@@ -197,15 +195,11 @@ def test_set_active_and_use_newest(settings, user):
             await open_saves(app, pilot)
             assert await until(lambda: len(rows(app.screen)) == 1)
             await pilot.click("#active")
-            assert await until(lambda: isinstance(app.screen, ProgressLogDialog))
-            assert await until(lambda: app.screen.finished)
-            assert settings.active_save == "w"
-            await pilot.click("#close")
-            assert await until(lambda: isinstance(app.screen, SavesScreen))
+            assert await until(lambda: settings.active_save == "w")                # quiet: toast, no dialog
+            assert isinstance(app.screen, SavesScreen)
             await pilot.click("#newest")
-            assert await until(lambda: isinstance(app.screen, ProgressLogDialog))
-            assert await until(lambda: app.screen.finished)
-            assert settings.active_save == ""
+            assert await until(lambda: settings.active_save == "")
+            assert isinstance(app.screen, SavesScreen)
 
     asyncio.run(scenario())
 

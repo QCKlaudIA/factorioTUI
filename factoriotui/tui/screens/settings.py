@@ -118,7 +118,7 @@ class SettingsScreen(Screen):
         def op():
             for w in ops.save_server_settings(app.settings, app.user, changes):
                 yield w
-        app.run_operation("Save server settings", op)
+        app.run_operation("Save server settings", op, quiet=True)
 
     # --- container tab --------------------------------------------------------
     @on(Button.Pressed, "#save-container")
@@ -154,7 +154,7 @@ class SettingsScreen(Screen):
                 installer.install_auto_update_timer(s, auto)
                 yield f"Daily auto-update {'enabled' if auto else 'disabled'}."
             yield "Settings saved."
-        app.run_operation("Save settings", op)
+        app.run_operation("Save settings", op, quiet=True)
 
     @on(Button.Pressed, "#clear-token")
     def _clear_token(self) -> None:
@@ -164,7 +164,7 @@ class SettingsScreen(Screen):
             ops.update_tool_settings(app.settings, app.user, {"mod_portal_token": ""})
             yield "Token removed. Portal downloads and public listing stop working until you enter a new one."
         app.push_screen(ConfirmDialog("Remove the saved factorio.com token?"),
-                        lambda yes: app.run_operation("Remove token", op) if yes else None)
+                        lambda yes: app.run_operation("Remove token", op, quiet=True) if yes else None)
 
     @on(Button.Pressed, "#rcon-pw")
     def _rcon_pw(self) -> None:
@@ -174,7 +174,7 @@ class SettingsScreen(Screen):
             ops.regenerate_rcon_password(app.settings, app.user)
             yield "New RCON password written; restart the server so it uses it."
         app.push_screen(ConfirmDialog("Generate a new RCON password?\n(needs a server restart)"),
-                        lambda yes: app.run_operation("RCON password", op) if yes else None)
+                        lambda yes: app.run_operation("RCON password", op, quiet=True) if yes else None)
 
     # --- players tab ------------------------------------------------------------
     def _kind(self) -> str:
@@ -196,7 +196,7 @@ class SettingsScreen(Screen):
             for note in ops.save_player_list(app.settings, app.user, kind, names):
                 yield note
             yield "Saved."
-        app.run_operation(title, op)
+        app.run_operation(title, op, quiet=True)
 
     @on(Button.Pressed, "#list-add")
     def _list_add(self) -> None:
@@ -249,7 +249,7 @@ class SettingsScreen(Screen):
 
         def got(name: str | None) -> None:
             if name:
-                app.run_operation("Add user", op_for(name.strip()))
+                app.run_operation("Add user", op_for(name.strip()), quiet=True)
 
         app.push_screen(InputDialog("Host user name to give access:",
                                     validator=lambda v: None if config._NAME_RE.match(v.strip()) else "not a valid user name"),
@@ -268,4 +268,4 @@ class SettingsScreen(Screen):
             ops.remove_tui_user(app.user, name)
             yield f"{name} no longer has access."
         app.push_screen(ConfirmDialog(f"Remove {name}'s access to this tool?"),
-                        lambda yes: app.run_operation("Remove user", op) if yes else None)
+                        lambda yes: app.run_operation("Remove user", op, quiet=True) if yes else None)

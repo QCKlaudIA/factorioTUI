@@ -102,14 +102,20 @@ ProgressLogDialog > Vertical { width: 90%; height: 80%; max-width: 160; }
 ProgressLogDialog RichLog { height: 1fr; border: round $panel; }
 """
 
-    def __init__(self, title: str):
+    def __init__(self, title: str, lines: list[str] | None = None, result: tuple[bool, str] | None = None):
         super().__init__()
         self._title = title
+        self._preload = (list(lines or []), result)       # an operation that already finished (quiet mode)
         self.finished = False
         self.ok: bool | None = None
         self.ready = threading.Event()        # set once mounted: workers wait for it before writing
 
     def on_mount(self) -> None:
+        lines, result = self._preload
+        for line in lines:
+            self.write_line(line)
+        if result is not None:
+            self.finish(*result)
         self.ready.set()
 
     def compose(self) -> ComposeResult:

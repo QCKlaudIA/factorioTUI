@@ -257,3 +257,37 @@ def test_arrow_keys_move_focus_between_buttons(settings, user, backend):
             assert app.focused is not start
 
     run(scenario())
+
+
+def test_quiet_operation_succeeds_without_a_dialog(settings, user, backend):
+    async def scenario():
+        app = make_app(settings, user)
+        async with app.run_test(size=(120, 40)) as pilot:
+            assert await until(lambda: isinstance(app.screen, DashboardScreen))
+            done = []
+            app.run_operation("Ping", lambda: done.append(1), quiet=True)
+            assert await until(lambda: done and not any(w.is_running for w in app.workers))
+            await pilot.pause()
+            assert isinstance(app.screen, DashboardScreen)
+            assert any("Ping" in str(n.message) for n in app._notifications)
+
+    run(scenario())
+
+
+def test_quiet_operation_failure_opens_the_dialog(settings, user, backend):
+    def failing():
+        raise CommandError("boom")
+
+    async def scenario():
+        app = make_app(settings, user)
+        async with app.run_test(size=(120, 40)) as pilot:
+            assert await until(lambda: isinstance(app.screen, DashboardScreen))
+            app.run_operation("Broken", failing, quiet=True)
+            assert await until(lambda: isinstance(app.screen, ProgressLogDialog))
+            dialog = app.screen
+            assert await until(lambda: dialog.finished)
+            assert dialog.ok is False
+            rendered = "\n".join(strip.text for strip in dialog.query_one(RichLog).lines)
+            assert "boom" in rendered
+
+    run(scenario())

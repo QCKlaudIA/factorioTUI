@@ -166,7 +166,7 @@ class ServerScreen(Screen):
                 yield from installer.set_version_policy(settings, self.app.user, channel, pinned)
                 yield "Saved. Press Update to switch to the new target version."
 
-            self.app.run_operation("Version policy", apply)
+            self.app.run_operation("Version policy", apply, quiet=True)
 
         self.app.push_screen(InputDialog(
             "Follow 'stable' (= Steam default), 'experimental', or pin a version (e.g. 2.1.25):",
@@ -197,7 +197,7 @@ class ServerScreen(Screen):
             installer.install_auto_update_timer(self.app.settings, enable)
             yield "Done (runs daily, skips the restart while players are online)" if enable else "Done"
 
-        self.app.run_operation("Auto-update", apply)
+        self.app.run_operation("Auto-update", apply, quiet=True)
 
     @on(Button.Pressed, "#uninstall")
     def _uninstall(self) -> None:

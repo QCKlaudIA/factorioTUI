@@ -112,32 +112,56 @@ class FactorioTUI(App):
                 return
 
     # --- long running operations ------------------------------------------
-    def run_operation(self, title: str, func: Callable[..., Any], *args: Any) -> None:
+    def run_operation(self, title: str, func: Callable[..., Any], *args: Any, quiet: bool = False) -> None:
         """Run a blocking function or generator in a worker with a live log dialog.
 
         All long tasks (build, update ...) go through here so the UI stays
         responsive. Generators yield progress lines.
+
+        quiet=True is for simple actions (start, announce, save settings ...):
+        no dialog while it runs or when it succeeds, only a notification with
+        the last message. If it fails, the dialog opens with the error.
         """
-        dialog = ProgressLogDialog(title)
-        self.push_screen(dialog)
+        dialog = None if quiet else ProgressLogDialog(title)
+        if dialog is not None:
+            self.push_screen(dialog)
 
         def work() -> None:
-            dialog.ready.wait(5)
+            if dialog is not None:
+                dialog.ready.wait(5)
             ok, message = True, ""
+            lines: list[str] = []
             try:
                 result = func(*args)
                 if result is not None and hasattr(result, "__next__"):
                     for line in result:
-                        self.call_from_thread(dialog.write_line, str(line))
+                        lines.append(str(line))
+                        if dialog is not None:
+                            self.call_from_thread(dialog.write_line, str(line))
             except system.OperationLocked as exc:
                 ok, message = False, f"Busy: {exc}"
             except Exception as exc:                      # shown to the user, details in the app log
                 log.exception("operation %r failed", title)
                 ok, message = False, f"{type(exc).__name__}: {exc}"
-            self.call_from_thread(dialog.finish, ok, message)
-            self.call_from_thread(self._operation_done, title, ok)
+            if dialog is not None:
+                self.call_from_thread(dialog.finish, ok, message)
+                self.call_from_thread(self._operation_done, title, ok)
+            else:
+                self.call_from_thread(self._quiet_done, title, ok, lines, message)
 
         self.run_worker(work, thread=True, exit_on_error=False, name=title)
+
+    def _quiet_done(self, title: str, ok: bool, lines: list[str], message: str) -> None:
+        if not ok:
+            self.push_screen(ProgressLogDialog(title, lines, (False, message)))
+            self._operation_done(title, False)
+            return
+        self._config_mtime = self._mtime()
+        self._refresh_screen()
+        if lines:                                          # notes the user should read, e.g. "restart to apply"
+            self.notify("\n".join(lines[-4:]), title=title, timeout=10)
+        else:
+            self.notify(f"{title}: done")
 
     def _operation_done(self, title: str, ok: bool) -> None:
         self._config_mtime = self._mtime()

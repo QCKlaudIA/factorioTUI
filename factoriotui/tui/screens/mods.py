@@ -182,7 +182,7 @@ class ModsScreen(Screen):
             yield f"{m.name} is now {'disabled' if m.enabled else 'enabled'}; restart the server to apply it."
             for p in problems:
                 yield f"warning: {p}"
-        app.run_operation("Toggle mod", op)
+        app.run_operation("Toggle mod", op, quiet=True)
 
     @on(Button.Pressed, "#upload")
     def _upload(self) -> None:
@@ -238,4 +238,4 @@ class ModsScreen(Screen):
             yield f"Removed {m.name}; the files are kept in {app.settings.backup_dir / 'mods'}"
 
         app.push_screen(ConfirmDialog(f"Remove the mod '{m.name}' (all versions)?\n(the files are kept in the backup folder)"),
-                        lambda yes: app.run_operation("Remove mod", op) if yes else None)
+                        lambda yes: app.run_operation("Remove mod", op, quiet=True) if yes else None)
