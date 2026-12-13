@@ -51,7 +51,7 @@ class DashboardScreen(Screen):
     def on_mount(self) -> None:
         self.query_one("#status").border_title = "Server"
         self.query_one("#players").border_title = "Players"
-        self.query_one("#activity").border_title = "Recent activity (all users)"
+        self.query_one("#activity").border_title = "Recent activity and crashes (all users)"
         self.refresh_data()
         self.set_interval(5, self.refresh_data)
 
@@ -76,6 +76,11 @@ class DashboardScreen(Screen):
             log.exception("dashboard refresh failed")
             data["error"] = f"{type(exc).__name__}: {exc}"
         data["activity"] = system.read_audit_tail(15)
+        try:
+            data["crashes"] = service.crash_events(settings)
+        except Exception:                             # the journal is a bonus, never break the dashboard
+            log.exception("reading restarts from the journal failed")
+            data["crashes"] = []
         self.app.call_from_thread(self._apply, data)
 
     def _apply(self, data: dict[str, Any]) -> None:
@@ -101,9 +106,11 @@ class DashboardScreen(Screen):
         text = ("\n".join(escape(p) for p in self._players)
                 or ("[dim]nobody online[/dim]" if self._running else "[dim]server not running[/dim]"))
         self.query_one("#players", Static).update(f"{len(self._players)} online\n{text}")
-        activity = data["activity"]
+        entries = [(ln[:19], f"[red]{escape(ln)}[/red]") for ln in data.get("crashes", [])]
+        entries += [(ln[:19], escape(ln)) for ln in data["activity"]]
+        entries.sort(key=lambda e: e[0])                       # both logs start with an ISO timestamp
         self.query_one("#activity", Static).update(
-            "\n".join(escape(ln) for ln in activity[-15:]) or "[dim]nothing logged yet[/dim]")
+            "\n".join(text for _, text in entries[-15:]) or "[dim]nothing logged yet[/dim]")
 
     # --- actions -----------------------------------------------------------
     def _confirm_if_players(self, what: str, action: Callable[[], None]) -> None:

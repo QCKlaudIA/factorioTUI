@@ -129,3 +129,26 @@ def test_wait_ready(settings, monkeypatch):
 def test_wait_ready_fails_when_unit_failed(settings, monkeypatch):
     monkeypatch.setattr(service, "status", lambda s: service.ServiceStatus("loaded", "failed", "failed", "", None))
     assert service.wait_ready(settings, "x", timeout=5, poll=0.01) is False
+
+
+def test_crash_events_report_reason_and_counter(settings, monkeypatch):
+    lines = [
+        "2026-12-13T02:30:00+0100 h factorio[1]: 0.1 Info Hosting game",
+        "2026-12-13T02:30:01+0100 h factorio[1]: Error ServerMultiplayerManager: bad save file",
+        "2026-12-13T02:30:01+0100 h systemd[1]: factorio.service: Main process exited, code=exited, status=1/FAILURE",
+        "2026-12-13T02:30:01+0100 h systemd[1]: factorio.service: Failed with result 'exit-code'.",
+        "2026-12-13T02:30:11+0100 h systemd[1]: factorio.service: Scheduled restart job, restart counter is at 3.",
+        "2026-12-13T02:31:00+0100 h systemd[1]: factorio.service: Main process exited, code=killed, status=9/KILL",
+        "2026-12-13T02:31:00+0100 h systemd[1]: factorio.service: Failed with result 'oom-kill'.",
+    ]
+    monkeypatch.setattr(service, "journal", lambda s, n=200, since=None: lines)
+    out = service.crash_events(settings)
+    assert len(out) == 2
+    assert out[0].startswith("2026-12-13T02:30:01 server crashed: exit status 1/FAILURE, exit-code; automatic restart #3")
+    assert "bad save file" in out[0]
+    assert "killed (9/KILL), oom-kill" in out[1]
+
+
+def test_crash_events_empty_journal(settings, monkeypatch):
+    monkeypatch.setattr(service, "journal", lambda s, n=200, since=None: [])
+    assert service.crash_events(settings) == []

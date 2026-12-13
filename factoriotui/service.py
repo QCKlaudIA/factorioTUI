@@ -27,6 +27,7 @@ Example of the rendered unit (see render_quadlet):
 """
 
 import os
+import re
 import tempfile
 import time
 from collections.abc import Iterator
@@ -229,6 +230,57 @@ def journal(settings: Settings, lines: int = 200, since: str | None = None) -> l
     if since:
         cmd += ["--since", since]
     return system.run(cmd, check=False, timeout=30).stdout.splitlines()
+
+
+_EXIT_RE = re.compile(r"Main process exited, code=(\w+), status=(\S+)")
+_RESULT_RE = re.compile(r"Failed with result '([^']+)'")
+_RESTART_RE = re.compile(r"restart counter is at (\d+)")
+_ERROR_WORDS = ("error", "fatal", "failed", "cannot", "can't", "denied", "not found", "no such", "unable")
+
+
+def crash_events(settings: Settings, limit: int = 8, scan: int = 800) -> list[str]:
+    """Automatic restarts / crashes of the service, newest last, with the reason.
+
+    Read from the journal: systemd logs "Main process exited, code=..., status=..."
+    for every crash, followed by "Failed with result ..." and the restart counter.
+    The reason's detail is the last error-looking line the container printed
+    before it died. Each entry starts with a timestamp (YYYY-MM-DDTHH:MM:SS) so
+    the dashboard can merge it with the audit log.
+    """
+    events: list[dict] = []
+    recent: list[str] = []
+    for line in journal(settings, scan):
+        parts = line.split(None, 3)
+        if len(parts) < 4:
+            continue
+        ts, tag, msg = parts[0], parts[2], parts[3]
+        if tag.startswith("systemd["):
+            m = _EXIT_RE.search(msg)
+            if m:
+                detail = next((ln for ln in reversed(recent) if any(w in ln.lower() for w in _ERROR_WORDS)),
+                              recent[-1] if recent else "")
+                events.append({"ts": ts[:19], "code": m.group(1), "status": m.group(2), "detail": detail})
+                recent = []
+            elif events:
+                r, n = _RESULT_RE.search(msg), _RESTART_RE.search(msg)
+                if r:
+                    events[-1]["result"] = r.group(1)
+                if n:
+                    events[-1]["n"] = n.group(1)
+        else:
+            recent = (recent + [msg.strip()])[-30:]
+    out = []
+    for e in events[-limit:]:
+        how = (f"exit status {e['status']}" if e["code"] == "exited" else f"{e['code']} ({e['status']})")
+        text = f"{e['ts']} server crashed: {how}"
+        if e.get("result"):
+            text += f", {e['result']}"
+        if e.get("n"):
+            text += f"; automatic restart #{e['n']}"
+        if e["detail"]:
+            text += f" - {' '.join(e['detail'].split())[:110]}"
+        out.append(text)
+    return out
 
 
 def now_stamp() -> str:
