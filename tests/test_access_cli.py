@@ -117,3 +117,20 @@ def test_cli_rejects_unknown_command(capsys):
     with pytest.raises(SystemExit) as e:
         cli.main(["format-disk"])
     assert e.value.code == 2
+
+
+def test_cli_set_token_from_pipe_saves_without_echo(cli_env, monkeypatch, capsys):
+    import io
+    from factoriotui import config
+    monkeypatch.setattr(cli.sys, "stdin", io.StringIO("abc123token\n"))
+    assert cli.main(["set-token", "--username", "jay"]) == 0
+    saved = config.load_settings()
+    assert saved.mod_portal_token == "abc123token" and saved.mod_portal_username == "jay"
+    out = capsys.readouterr()
+    assert "abc123token" not in out.out + out.err
+
+
+def test_cli_set_token_rejects_empty(cli_env, monkeypatch, capsys):
+    import io
+    monkeypatch.setattr(cli.sys, "stdin", io.StringIO("\n"))
+    assert cli.main(["set-token"]) == 1

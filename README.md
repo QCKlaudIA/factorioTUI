@@ -97,6 +97,9 @@ and download from the official mod portal, the tool needs your factorio.com acco
    Use your username, not your e-mail address. The token is not your password.
 2. In the TUI open Settings (`c`), tab **Container**, and fill in
    *factorio.com username* and *factorio.com token*. Press **Save**.
+   If pasting into the field does not work in your terminal, run
+   `factoriotui set-token --username YOURNAME` instead: it asks for the token with hidden
+   input, and pasting works there.
 3. Open Mods (`m`), press **From portal**, type a search word, press Enter,
    pick a mod and press **Download**. Required dependencies are downloaded too.
    The first search downloads the whole mod list once and caches it for a day.
@@ -133,6 +136,7 @@ factoriotui start|stop|restart
 factoriotui install
 factoriotui update [--if-no-players] [--rebuild]
 factoriotui backup          back up all saves
+factoriotui set-token [--username NAME]   save the mod portal token
 ```
 
 ## Files and logs

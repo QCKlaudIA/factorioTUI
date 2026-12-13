@@ -6,9 +6,11 @@
     factoriotui install         headless install
     factoriotui update [--if-no-players] [--rebuild]
     factoriotui backup          back up all saves
+    factoriotui set-token       save the factorio.com mod portal token (hidden prompt, paste works)
 """
 
 import argparse
+import getpass
 import logging
 import sys
 from collections.abc import Callable, Iterator
@@ -33,6 +35,8 @@ def _build_parser() -> argparse.ArgumentParser:
     up.add_argument("--if-no-players", action="store_true", help="skip the restart while players are online")
     up.add_argument("--rebuild", action="store_true", help="rebuild the current version (fresh base image)")
     sub.add_parser("backup", help="back up all saves")
+    tk = sub.add_parser("set-token", help="save the factorio.com mod portal token (prompts, input hidden)")
+    tk.add_argument("--username", help="also set the factorio.com username")
     return p
 
 
@@ -97,9 +101,24 @@ def _cmd_backup(settings: Settings, user: InvokingUser, args) -> None:
         print(path)
 
 
+def _cmd_set_token(settings: Settings, user: InvokingUser, args) -> None:
+    """Token entry outside the TUI: a plain terminal prompt accepts pasting, input is not echoed."""
+    if sys.stdin.isatty():
+        token = getpass.getpass("factorio.com token (hidden, paste it here): ").strip()
+    else:
+        token = sys.stdin.readline().strip()
+    if not token:
+        raise ValueError("no token entered")
+    changes = {"mod_portal_token": token}
+    if args.username:
+        changes["mod_portal_username"] = args.username.strip()
+    ops.update_tool_settings(settings, user, changes)
+    print("Token saved.")
+
+
 COMMANDS: dict[str, Callable] = {
     "status": _cmd_status, "start": _cmd_start, "stop": _cmd_stop, "restart": _cmd_restart,
-    "install": _cmd_install, "update": _cmd_update, "backup": _cmd_backup,
+    "install": _cmd_install, "update": _cmd_update, "backup": _cmd_backup, "set-token": _cmd_set_token,
 }
 
 
