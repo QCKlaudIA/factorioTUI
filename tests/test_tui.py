@@ -239,3 +239,21 @@ def test_settings_changed_by_another_session_are_picked_up(settings, user, backe
             assert settings.installed_version == "2.1.26" and settings.port == 40000
 
     run(scenario())
+
+
+def test_arrow_keys_move_focus_between_buttons(settings, user, backend):
+    async def scenario():
+        app = make_app(settings, user)
+        async with app.run_test(size=(120, 40)) as pilot:
+            assert await until(lambda: isinstance(app.screen, DashboardScreen))
+            await pilot.pause()
+            start = app.focused
+            await pilot.press("down")
+            after_down = app.focused
+            await pilot.press("up")
+            assert after_down is not start
+            assert app.focused is start
+            await pilot.press("right")
+            assert app.focused is not start
+
+    run(scenario())

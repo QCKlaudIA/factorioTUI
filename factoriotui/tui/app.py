@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from textual.app import App
+from textual.binding import Binding
 from textual.screen import ModalScreen
 
 from .. import config, installer, system
@@ -45,6 +46,13 @@ class FactorioTUI(App):
         ("m", "show('mods')", "Mods"),
         ("c", "show('settings')", "Settings"),
         ("q", "quit", "Quit"),
+        # Arrow keys move focus between buttons/fields. Widgets that use the
+        # arrows themselves (tables, lists, inputs, tabs, dropdowns) handle
+        # them first, so only keys nobody else wants reach these.
+        Binding("down", "focus_next", show=False),
+        Binding("right", "focus_next", show=False),
+        Binding("up", "focus_previous", show=False),
+        Binding("left", "focus_previous", show=False),
     ]
 
     def __init__(self, settings: Settings, user: InvokingUser):
