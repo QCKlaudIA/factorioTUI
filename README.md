@@ -38,7 +38,7 @@ sudo pacman -S python podman sudo
 ## Install
 
 ```sh
-git clone <this repository> factorioTUI
+git clone https://github.com/QCKlaudIA/factorioTUI.git factorioTUI
 cd factorioTUI
 sudo ./scripts/install.sh
 ```
