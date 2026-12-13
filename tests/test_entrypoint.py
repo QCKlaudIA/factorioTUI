@@ -132,9 +132,10 @@ def test_bad_ports_rejected(box):
 def test_whitelist_only_enforced_when_it_has_entries(box):
     box.run()
     assert "--use-server-whitelist" not in box.args()
+    assert "--server-whitelist" not in box.args()          # factorio rejects it without --use-server-whitelist
     (box.data / "config" / "server-whitelist.json").write_text('["bob"]')
     box.run()
-    assert "--use-server-whitelist" in box.args()
+    assert "--use-server-whitelist" in box.args() and "--server-whitelist" in box.args()
 
 
 def test_existing_config_is_never_overwritten(box):

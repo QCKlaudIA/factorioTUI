@@ -81,11 +81,12 @@ start_server() {    # start_server <save>
         --server-id "$CONF/server-id.json" \
         --server-adminlist "$CONF/server-adminlist.json" \
         --server-banlist "$CONF/server-banlist.json" \
-        --server-whitelist "$CONF/server-whitelist.json" \
         --mod-directory "$DATA/mods"
-    # only enforce the whitelist once it has entries
+    # factorio refuses --server-whitelist without --use-server-whitelist, and an
+    # enforced empty whitelist would lock everybody out: pass both flags only
+    # once the list has entries
     if [ "$(tr -d ' \n\r\t' < "$CONF/server-whitelist.json")" != "[]" ]; then
-        set -- "$@" --use-server-whitelist
+        set -- "$@" --server-whitelist "$CONF/server-whitelist.json" --use-server-whitelist
     fi
     echo "entrypoint: starting factorio with save $save" >&2
     exec "$FACTORIO" "$@"      # exec: factorio becomes tini's child and gets SIGTERM (saves on stop)
